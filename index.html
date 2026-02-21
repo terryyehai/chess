@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<!-- 台灣暗棋 PWA - Dark Chess TW
+  部署步驟：
+  1. 建立 GitHub 倉庫，將 index.html 上傳至 main 分支
+  2. Settings → Pages → Source: main branch → Save
+  3. 訪問 https://用戶名.github.io/倉庫名/
+  4. 手機瀏覽器「加入主畫面」→ 離線可用的 PWA App
+-->
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <meta name="theme-color" content="#1a252f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="台灣暗棋 PWA 雙人對戰與人機對戰">
+    <title>台灣暗棋 - Dark Chess TW</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        body {
+            background: #1a252f;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', 'PingFang TC', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none
+        }
+
+        #top {
+            width: 100%;
+            padding: 6px 8px;
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            flex-wrap: wrap;
+            background: #0d1520;
+            z-index: 10
+        }
+
+        #top button,
+        #top select {
+            background: #2a3a4a;
+            color: #e0e0e0;
+            border: 1px solid #4a90e2;
+            border-radius: 6px;
+            padding: 5px 10px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: .2s
+        }
+
+        #top button:hover,
+        #top select:hover {
+            background: #4a90e2
+        }
+
+        #board-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px
+        }
+
+        canvas {
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, .5);
+            touch-action: none
+        }
+
+        #bottom {
+            width: 100%;
+            padding: 6px;
+            text-align: center;
+            background: #0d1520;
+            font-size: 14px
+        }
+
+        #status {
+            color: #4a90e2;
+            font-weight: bold;
+            margin: 2px 0
+        }
+
+        #info {
+            color: #888;
+            font-size: 12px
+        }
+
+        .pbox {
+            padding: 4px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid transparent;
+            transition: all .3s;
+        }
+
+        .pbox.active {
+            border-color: #4a90e2;
+            background: rgba(74, 144, 226, 0.15);
+            box-shadow: 0 0 10px rgba(74, 144, 226, 0.3);
+        }
+
+        .ibtn {
+            background: #4a90e2 !important;
+            color: #fff !important;
+            font-weight: bold
+        }
+
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, .75);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column
+        }
+
+        #overlay.show {
+            display: flex
+        }
+
+        #overlay h1 {
+            font-size: 42px;
+            margin-bottom: 16px;
+            text-shadow: 0 0 30px currentColor
+        }
+
+        #overlay button {
+            font-size: 18px;
+            padding: 10px 28px;
+            border-radius: 10px;
+            border: none;
+            cursor: pointer;
+            background: #4a90e2;
+            color: #fff;
+            margin: 6px
+        }
+
+        #winStats {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #aaa
+        }
+    </style>
+</head>
+
+<body>
+    <div id="top">
+        <select id="mode" onchange="initGame()">
+            <option value="2p">👥 雙人</option>
+            <option value="ai">🤖 人機</option>
+        </select>
+        <select id="diff">
+            <option value="1">簡單</option>
+            <option value="2" selected>中等</option>
+            <option value="3">困難</option>
+        </select>
+        <button onclick="undo()">↩ 悔棋</button>
+        <button onclick="initGame()">🔄 重開</button>
+        <button id="bgmBtn" onclick="toggleBGM()">🔇 音樂</button>
+        <button class="ibtn" id="installBtn" style="display:none" onclick="installPWA()">📲 安裝</button>
+    </div>
+    <div id="board-wrap"><canvas id="cv"></canvas></div>
+    <div id="bottom">
+        <div id="players" style="display:flex;justify-content:center;gap:12px;margin-bottom:4px">
+            <div id="p1box" class="pbox"><span id="p1icon">⬜</span> <span id="p1name">玩家1</span> <span id="p1wins"
+                    style="font-size:11px;color:#888"></span></div>
+            <div id="p2box" class="pbox"><span id="p2icon">⬜</span> <span id="p2name">玩家2</span> <span id="p2wins"
+                    style="font-size:11px;color:#888"></span></div>
+        </div>
+        <div id="status">點擊翻開棋子開始遊戲</div>
+        <div id="info"></div>
+    </div>
+    <div id="overlay">
+        <h1 id="winText"></h1>
+        <div id="winStats"></div><button onclick="hideOverlay();initGame()">再來一局</button><button
+            onclick="hideOverlay()">關閉</button>
+    </div>
+    <script>
+        'use strict';
+        const ROWS = 8, COLS = 4;
+        const N = { r: { 7: '帥', 6: '仕', 5: '相', 4: '俥', 3: '傌', 2: '炮', 1: '兵' }, b: { 7: '將', 6: '士', 5: '象', 4: '車', 3: '馬', 2: '砲', 1: '卒' } };
+        const VAL = { 7: 1000, 6: 100, 5: 80, 4: 70, 3: 50, 2: 60, 1: 15 };
+        const COUNTS = [[7, 1], [6, 2], [5, 2], [4, 2], [3, 2], [2, 2], [1, 5]];
+        let G, CS = 60, cv = document.getElementById('cv'), cx = cv.getContext('2d');
+        let dpr = window.devicePixelRatio || 1, animating = false, deferredPrompt = null;
+        let stats = JSON.parse(localStorage.getItem('dcs') || '{"p1":0,"p2":0,"d":0}');
+        if (stats.w !== undefined) { stats = { p1: stats.w || 0, p2: stats.l || 0, d: stats.d || 0 }; localStorage.setItem('dcs', JSON.stringify(stats)); }
+
+        function mkPieces() {
+            let p = [];
+            ['r', 'b'].forEach(c => { COUNTS.forEach(([r, n]) => { for (let i = 0; i < n; i++)p.push({ rank: r, color: c, hidden: true }) }) });
+            for (let i = p.length - 1; i > 0; i--) { let j = Math.random() * i + 1 | 0;[p[i], p[j]] = [p[j], p[i]]; }
+            return p;
+        }
+
+        function initGame() {
+            let pieces = mkPieces();
+            let board = [];
+            for (let r = 0; r < ROWS; r++) { board[r] = []; for (let c = 0; c < COLS; c++)board[r][c] = pieces[r * COLS + c]; }
+            G = {
+                board, turn: '', playerColor: '', selected: null, moves: 0, noAction: 0,
+                gameOver: false, history: [], aiColor: '', repeatMap: {}, lastCapture: 0
+            };
+            animating = false;
+            updateInfo(); draw();
+            document.getElementById('status').textContent = '點擊翻開棋子開始遊戲';
+            console.log('Game initialized', G.board);
+        }
+
+        function resize() {
+            let w = window.innerWidth, h = window.innerHeight - 100;
+            CS = Math.min(70, Math.max(40, Math.min((w - 20) / COLS, (h - 20) / ROWS)) | 0);
+            cv.style.width = CS * COLS + 'px'; cv.style.height = CS * ROWS + 'px';
+            cv.width = CS * COLS * dpr; cv.height = CS * ROWS * dpr;
+            cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            draw();
+        }
+
+        function drawBoard() {
+            // Wood background
+            cx.fillStyle = '#c8a46c'; cx.fillRect(0, 0, CS * COLS, CS * ROWS);
+            for (let i = 0; i < 300; i++) {
+                cx.fillStyle = `rgba(${139 + Math.random() * 30 | 0},${100 + Math.random() * 20 | 0},${60 + Math.random() * 20 | 0},0.08)`;
+                cx.fillRect(Math.random() * CS * COLS, Math.random() * CS * ROWS, Math.random() * CS * COLS, 1 + Math.random() * 2);
+            }
+            // Grid
+            cx.strokeStyle = '#8B6914'; cx.lineWidth = 1.5;
+            for (let r = 0; r <= ROWS; r++) { cx.beginPath(); cx.moveTo(0, r * CS); cx.lineTo(COLS * CS, r * CS); cx.stroke(); }
+            for (let c = 0; c <= COLS; c++) { cx.beginPath(); cx.moveTo(c * CS, 0); cx.lineTo(c * CS, ROWS * CS); cx.stroke(); }
+            // Inner shadow
+            cx.strokeStyle = 'rgba(0,0,0,0.15)'; cx.lineWidth = 1;
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) { cx.strokeRect(c * CS + 2, r * CS + 2, CS - 4, CS - 4); }
+        }
+
+        function drawPiece(p, px, py, sz) {
+            if (!p) return;
+            let s = sz || CS, cx2 = cx, x = px + s / 2, y = py + s / 2, rad = s * 0.42;
+            if (p.hidden) {
+                cx2.save();
+                // Wooden piece back
+                let g = cx2.createRadialGradient(x - rad * 0.25, y - rad * 0.25, rad * 0.05, x, y, rad);
+                g.addColorStop(0, '#d4a85c'); g.addColorStop(0.7, '#b8893a'); g.addColorStop(1, '#8a6420');
+                cx2.fillStyle = g; cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.fill();
+                // Outer ring
+                cx2.strokeStyle = '#6b4c12'; cx2.lineWidth = 2.5; cx2.stroke();
+                // Inner decorative ring
+                cx2.strokeStyle = 'rgba(90,60,10,0.45)'; cx2.lineWidth = 1.5;
+                cx2.beginPath(); cx2.arc(x, y, rad * 0.82, 0, Math.PI * 2); cx2.stroke();
+                // Draw sword & shield icon
+                let u = s * 0.012; // unit scale
+                cx2.translate(x, y);
+                // Shield
+                cx2.beginPath();
+                cx2.moveTo(-8 * u, -10 * u);
+                cx2.quadraticCurveTo(-12 * u, -6 * u, -12 * u, 0);
+                cx2.quadraticCurveTo(-12 * u, 8 * u, 0, 14 * u);
+                cx2.quadraticCurveTo(12 * u, 8 * u, 12 * u, 0);
+                cx2.quadraticCurveTo(12 * u, -6 * u, 8 * u, -10 * u);
+                cx2.closePath();
+                let sg = cx2.createLinearGradient(-10 * u, -10 * u, 10 * u, 14 * u);
+                sg.addColorStop(0, 'rgba(80,55,15,0.5)'); sg.addColorStop(1, 'rgba(60,40,10,0.3)');
+                cx2.fillStyle = sg; cx2.fill();
+                cx2.strokeStyle = '#5a3a0a'; cx2.lineWidth = 1.5; cx2.stroke();
+                // Shield center line
+                cx2.beginPath(); cx2.moveTo(0, -10 * u); cx2.lineTo(0, 14 * u);
+                cx2.strokeStyle = 'rgba(90,60,10,0.35)'; cx2.lineWidth = 1; cx2.stroke();
+                // Shield horizontal band
+                cx2.beginPath(); cx2.moveTo(-11 * u, 0); cx2.lineTo(11 * u, 0);
+                cx2.strokeStyle = 'rgba(90,60,10,0.3)'; cx2.lineWidth = 1; cx2.stroke();
+                // Sword (crossing behind shield, angled)
+                cx2.strokeStyle = '#5a3a0a'; cx2.lineWidth = 1.8;
+                // Left sword: blade
+                cx2.beginPath(); cx2.moveTo(-14 * u, -14 * u); cx2.lineTo(2 * u, 8 * u); cx2.stroke();
+                // Left sword: crossguard
+                cx2.beginPath(); cx2.moveTo(-10 * u, -6 * u); cx2.lineTo(-4 * u, -10 * u); cx2.stroke();
+                // Left sword: pommel
+                cx2.beginPath(); cx2.arc(-15 * u, -15 * u, 1.5 * u, 0, Math.PI * 2);
+                cx2.fillStyle = '#5a3a0a'; cx2.fill();
+                // Right sword: blade
+                cx2.beginPath(); cx2.moveTo(14 * u, -14 * u); cx2.lineTo(-2 * u, 8 * u); cx2.stroke();
+                // Right sword: crossguard
+                cx2.beginPath(); cx2.moveTo(10 * u, -6 * u); cx2.lineTo(4 * u, -10 * u); cx2.stroke();
+                // Right sword: pommel
+                cx2.beginPath(); cx2.arc(15 * u, -15 * u, 1.5 * u, 0, Math.PI * 2);
+                cx2.fillStyle = '#5a3a0a'; cx2.fill();
+                cx2.restore(); return;
+            }
+            cx2.save();
+            let isR = p.color === 'r', g = cx2.createRadialGradient(x - rad * 0.2, y - rad * 0.2, rad * 0.1, x, y, rad);
+            if (isR) { g.addColorStop(0, '#ffe0d0'); g.addColorStop(1, '#e8c8a0'); }
+            else { g.addColorStop(0, '#d0d8e8'); g.addColorStop(1, '#a0a8c0'); }
+            cx2.fillStyle = g; cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.fill();
+            cx2.strokeStyle = isR ? '#8B2500' : '#1a1a3a'; cx2.lineWidth = 2; cx2.stroke();
+            // Inner ring
+            cx2.strokeStyle = isR ? 'rgba(139,37,0,0.3)' : 'rgba(26,26,58,0.3)'; cx2.beginPath(); cx2.arc(x, y, rad * 0.82, 0, Math.PI * 2); cx2.stroke();
+            cx2.fillStyle = isR ? '#cc0000' : '#1a1a4a';
+            cx2.font = `bold ${s * 0.42 | 0}px "KaiTi","STKaiti","DFKai-SB",serif`;
+            cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+            cx2.fillText(N[p.color][p.rank], x, y + 1);
+            cx2.restore();
+        }
+
+        function draw() {
+            drawBoard();
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) {
+                if (G.board[r][c]) drawPiece(G.board[r][c], c * CS, r * CS);
+            }
+            if (G.selected) {
+                let [sr, sc] = G.selected;
+                cx.save(); cx.strokeStyle = '#4a90e2'; cx.lineWidth = 3; cx.shadowColor = '#4a90e2'; cx.shadowBlur = 10;
+                cx.strokeRect(sc * CS + 3, sr * CS + 3, CS - 6, CS - 6);
+                // Show valid moves
+                let moves = getValidMoves(sr, sc);
+                moves.forEach(([mr, mc]) => {
+                    cx.fillStyle = 'rgba(74,144,226,0.25)'; cx.fillRect(mc * CS + 2, mr * CS + 2, CS - 4, CS - 4);
+                });
+                cx.restore();
+            }
+        }
+
+        // ==== RULES ====
+        function adj(r1, c1, r2, c2) { return Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1; }
+
+        function canEat(atk, def) {
+            if (atk.color === def.color || def.hidden) return false;
+            if (atk.rank === 2) { return true; }// cannon handled separately
+            if (atk.rank === def.rank) return true;
+            if (atk.rank === 1 && def.rank === 7) return true;
+            if (atk.rank === 7 && def.rank === 1) return false;
+            return atk.rank > def.rank;
+        }
+
+        function cannonJump(r1, c1, r2, c2, board) {
+            if (r1 !== r2 && c1 !== c2) return false;
+            let cnt = 0;
+            if (r1 === r2) {
+                let min = Math.min(c1, c2), max = Math.max(c1, c2);
+                for (let c = min + 1; c < max; c++)if (board[r1][c]) cnt++;
+            } else {
+                let min = Math.min(r1, r2), max = Math.max(r1, r2);
+                for (let r = min + 1; r < max; r++)if (board[r][c1]) cnt++;
+            }
+            return cnt === 1;
+        }
+
+        function getValidMoves(r, c) {
+            let p = G.board[r][c], moves = [];
+            if (!p || p.hidden) return moves;
+            let tc = G.turn;
+            if (p.color !== tc) return moves;
+            // Adjacent moves
+            [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([nr, nc]) => {
+                if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
+                let t = G.board[nr][nc];
+                if (!t) moves.push([nr, nc]);
+                else if (!t.hidden && t.color !== p.color && p.rank !== 2 && canEat(p, t)) moves.push([nr, nc]);
+            });
+            // Cannon jump
+            if (p.rank === 2) {
+                for (let nr = 0; nr < ROWS; nr++)for (let nc = 0; nc < COLS; nc++) {
+                    let t = G.board[nr][nc];
+                    if (t && !t.hidden && t.color !== p.color && cannonJump(r, c, nr, nc, G.board)) moves.push([nr, nc]);
+                }
+            }
+            return moves;
+        }
+
+        function getAllMoves(color, board) {
+            let moves = [];
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) {
+                let p = board[r][c]; if (!p) continue;
+                if (p.hidden) { if (color === '' || true) moves.push({ type: 'flip', r, c }); continue; }
+                if (p.color !== color) continue;
+                // Adjacent
+                [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([nr, nc]) => {
+                    if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
+                    let t = board[nr][nc];
+                    if (!t) moves.push({ type: 'move', fr: r, fc: c, tr: nr, tc: nc });
+                    else if (!t.hidden && t.color !== p.color && p.rank !== 2 && canEat(p, t)) moves.push({ type: 'eat', fr: r, fc: c, tr: nr, tc: nc });
+                });
+                if (p.rank === 2) {
+                    for (let nr = 0; nr < ROWS; nr++)for (let nc = 0; nc < COLS; nc++) {
+                        let t = board[nr][nc];
+                        if (t && !t.hidden && t.color !== p.color && cannonJump(r, c, nr, nc, board))
+                            moves.push({ type: 'eat', fr: r, fc: c, tr: nr, tc: nc });
+                    }
+                }
+            }
+            return moves;
+        }
+
+        // ==== GAME ACTIONS ====
+        function saveState() {
+            G.history.push(JSON.parse(JSON.stringify({
+                board: G.board, turn: G.turn, playerColor: G.playerColor,
+                aiColor: G.aiColor, moves: G.moves, noAction: G.noAction, selected: G.selected,
+                gameOver: G.gameOver, lastCapture: G.lastCapture
+            })));
+            if (G.history.length > 60) G.history.shift();
+        }
+
+        function flipPiece(r, c) {
+            let p = G.board[r][c]; if (!p || !p.hidden || G.gameOver) return false;
+            saveState();
+            p.hidden = false;
+            if (!G.turn) {
+                G.turn = p.color; G.playerColor = p.color; G.aiColor = p.color === 'r' ? 'b' : 'r';
+                updatePlayerPanels();
+            }
+            G.moves++; G.noAction = 0;
+            playSound(600, 0.08);
+            animFlip(r, c, () => { switchTurn(); draw(); checkEnd(); });
+            return true;
+        }
+
+        function movePiece(fr, fc, tr, tc) {
+            let p = G.board[fr][fc], t = G.board[tr][tc];
+            if (!p || p.hidden || G.gameOver) return false;
+            if (p.color !== G.turn) return false;
+            let valid = getValidMoves(fr, fc);
+            if (!valid.some(([r, c]) => r === tr && c === tc)) return false;
+            saveState();
+            G.board[tr][tc] = p; G.board[fr][fc] = null;
+            if (t) {
+                G.noAction = 0; G.lastCapture = G.moves;
+                if (t.color === 'r') countPieces(); else countPieces();
+                playSound(200, 0.12);
+            } else { G.noAction++; playSound(400, 0.06); }
+            G.moves++;
+            animMove(fr, fc, tr, tc, t, () => { switchTurn(); draw(); checkEnd(); });
+            return true;
+        }
+
+        function switchTurn() { G.turn = G.turn === 'r' ? 'b' : 'r'; }
+
+        function countPieces() {
+            let rc = 0, bc = 0;
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) { let p = G.board[r][c]; if (p) { if (p.color === 'r') rc++; else bc++; } }
+            return { r: rc, b: bc };
+        }
+
+        function checkEnd() {
+            let cnt = countPieces();
+            let hasHidden = false;
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) { let p = G.board[r][c]; if (p && p.hidden) hasHidden = true; }
+            if (cnt.r === 0 && !hasHidden) { endGame('b'); return; }
+            if (cnt.b === 0 && !hasHidden) { endGame('r'); return; }
+            if (G.noAction >= 50) { endGame('draw'); return; }
+            // Check if current player has any moves
+            if (G.turn && !hasHidden) {
+                let moves = getAllMoves(G.turn, G.board).filter(m => m.type !== 'flip');
+                if (moves.length === 0) { endGame(G.turn === 'r' ? 'b' : 'r'); return; }
+            }
+            updateInfo();
+            // AI turn
+            if (document.getElementById('mode').value === 'ai' && G.turn === G.aiColor && !G.gameOver) {
+                setTimeout(aiMove, 400);
+            }
+        }
+
+        function getPlayerLabel(color) {
+            let isAI = document.getElementById('mode').value === 'ai';
+            if (color === G.playerColor) return isAI ? '玩家' : '玩家1';
+            return isAI ? 'AI' : '玩家2';
+        }
+        function getColorIcon(color) { return color === 'r' ? '🔴' : '⚫'; }
+        function getColorName(color) { return color === 'r' ? '紅方' : '黑方'; }
+
+        function endGame(winner) {
+            G.gameOver = true;
+            let txt, color;
+            if (winner === 'draw') {
+                txt = '🤝 和局！'; color = '#aaa'; stats.d++;
+            } else {
+                let wLabel = getPlayerLabel(winner);
+                let wIcon = getColorIcon(winner);
+                if (winner === G.playerColor) { stats.p1++; txt = `🎉 ${wLabel} ${wIcon} 獲勝！`; color = '#4a90e2'; }
+                else { stats.p2++; txt = `${wLabel} ${wIcon} 獲勝！`; color = '#e24a4a'; }
+            }
+            localStorage.setItem('dcs', JSON.stringify(stats));
+            document.getElementById('winText').style.color = color;
+            document.getElementById('winText').textContent = txt;
+            let p1L = document.getElementById('mode').value === 'ai' ? '玩家' : '玩家1';
+            let p2L = document.getElementById('mode').value === 'ai' ? 'AI' : '玩家2';
+            document.getElementById('winStats').textContent = `步數:${G.moves} | ${p1L}:${stats.p1}勝 ${p2L}:${stats.p2}勝 和:${stats.d}`;
+            document.getElementById('overlay').classList.add('show');
+            updatePlayerPanels();
+            playSound(winner === 'draw' ? 300 : winner === G.playerColor ? 800 : 150, 0.2);
+        }
+
+        function hideOverlay() { document.getElementById('overlay').classList.remove('show'); }
+
+        function undo() {
+            if (G.history.length === 0 || G.gameOver) return;
+            let s = G.history.pop();
+            Object.assign(G, s); G.gameOver = false; G.history = G.history || [];
+            draw(); updateInfo();
+        }
+
+        function updatePlayerPanels() {
+            let isAI = document.getElementById('mode').value === 'ai';
+            let p1 = G.playerColor || '?', p2 = G.aiColor || '?';
+            document.getElementById('p1name').textContent = isAI ? '玩家' : '玩家1';
+            document.getElementById('p2name').textContent = isAI ? 'AI' : '玩家2';
+            document.getElementById('p1icon').textContent = p1 === '?' ? '⬜' : getColorIcon(p1);
+            document.getElementById('p2icon').textContent = p2 === '?' ? '⬜' : getColorIcon(p2);
+            document.getElementById('p1wins').textContent = `(${stats.p1}勝)`;
+            document.getElementById('p2wins').textContent = `(${stats.p2}勝)`;
+            // Active turn highlight
+            document.getElementById('p1box').classList.toggle('active', G.turn === G.playerColor && !G.gameOver);
+            document.getElementById('p2box').classList.toggle('active', G.turn === G.aiColor && !G.gameOver);
+        }
+
+        function updateInfo() {
+            let cnt = countPieces();
+            document.getElementById('info').textContent = `步數:${G.moves} | 紅:${cnt.r} 黑:${cnt.b}`;
+            if (G.turn) {
+                let label = getPlayerLabel(G.turn);
+                let icon = getColorIcon(G.turn);
+                let isAITurn = document.getElementById('mode').value === 'ai' && G.turn === G.aiColor;
+                document.getElementById('status').textContent = `▶ ${label} ${icon}${getColorName(G.turn)} 的回合${isAITurn ? ' (AI思考中...)' : ''}`;
+            }
+            updatePlayerPanels();
+        }
+
+        // ==== BGM - Chinese Battlefield Music ====
+        let bgmPlaying = false, bgmTimer = null, bgmGain = null;
+        const PENTA = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3, 784, 880]; // C pentatonic (宮商角徵羽)
+
+        function toggleBGM() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            bgmPlaying = !bgmPlaying;
+            document.getElementById('bgmBtn').textContent = bgmPlaying ? '🔊 音樂' : '🔇 音樂';
+            if (bgmPlaying) {
+                bgmGain = audioCtx.createGain();
+                bgmGain.gain.value = 0.12;
+                bgmGain.connect(audioCtx.destination);
+                scheduleBGM();
+            } else {
+                if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+                if (bgmGain) { bgmGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5); }
+            }
+        }
+
+        function scheduleBGM() {
+            if (!bgmPlaying) return;
+            let t = audioCtx.currentTime;
+            // War drum pattern (戰鼓)
+            playDrum(t, 0.6);
+            playDrum(t + 0.75, 0.3);
+            playDrum(t + 1.5, 0.5);
+            playDrum(t + 2.6, 0.4);
+            playDrum(t + 3.0, 0.25);
+            // Guzheng melody (古箏 - plucked pentatonic)
+            let melody = [0, 2, 4, 3, 1, 4, 3, 2, 0, 1, 2, 4, 5, 4, 2, 3, 1, 0, 2, 4];
+            let offset = (Math.random() * 5 | 0); // slight variation each loop
+            for (let i = 0; i < 8; i++) {
+                let idx = (melody[(i + offset) % melody.length]) % PENTA.length;
+                let freq = PENTA[idx] * (Math.random() > 0.7 ? 0.5 : 1); // octave variation
+                playGuzheng(t + i * 0.5 + 0.1, freq, 0.4 + Math.random() * 0.3);
+            }
+            // Dizi (笛子 - sustained flute) - one long note per phrase
+            let diziNote = PENTA[(Math.random() * 5 | 0)] * (Math.random() > 0.5 ? 1 : 2);
+            playDizi(t + 0.3, diziNote, 2.5);
+            // Pipa accent (琵琶 - sharp pluck)
+            playPipa(t + 1.8, PENTA[(Math.random() * 5 | 0) + 5] || 523.3, 0.15);
+            playPipa(t + 2.2, PENTA[(Math.random() * 5 | 0)] * 2, 0.12);
+            // Schedule next phrase
+            bgmTimer = setTimeout(scheduleBGM, 4000);
+        }
+
+        function playDrum(t, vol) {
+            if (!bgmGain) return;
+            let o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.connect(g); g.connect(bgmGain);
+            o.type = 'sine'; o.frequency.setValueAtTime(80, t);
+            o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+            g.gain.setValueAtTime(vol * 0.4, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+            // Noise layer for drum texture
+            let n = audioCtx.createOscillator(), ng = audioCtx.createGain();
+            n.connect(ng); ng.connect(bgmGain);
+            n.type = 'triangle'; n.frequency.value = 60;
+            ng.gain.setValueAtTime(vol * 0.15, t);
+            ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+            o.start(t); o.stop(t + 0.35);
+            n.start(t); n.stop(t + 0.15);
+        }
+
+        function playGuzheng(t, freq, dur) {
+            if (!bgmGain) return;
+            // Simulate plucked string with harmonics
+            [1, 2, 3, 4].forEach((h, i) => {
+                let o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.connect(g); g.connect(bgmGain);
+                o.type = i === 0 ? 'triangle' : 'sine';
+                o.frequency.value = freq * h;
+                let vol = 0.08 / (h * h);
+                g.gain.setValueAtTime(vol, t);
+                g.gain.setValueAtTime(vol * 0.8, t + 0.02);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.start(t); o.stop(t + dur + 0.05);
+            });
+        }
+
+        function playDizi(t, freq, dur) {
+            if (!bgmGain) return;
+            // Flute: sine + slight vibrato
+            let o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            let lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain();
+            lfo.frequency.value = 5; lfoG.gain.value = 3;
+            lfo.connect(lfoG); lfoG.connect(o.frequency);
+            o.connect(g); g.connect(bgmGain);
+            o.type = 'sine'; o.frequency.value = freq;
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(0.04, t + 0.15);
+            g.gain.setValueAtTime(0.035, t + dur * 0.7);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            o.start(t); o.stop(t + dur + 0.1);
+            lfo.start(t); lfo.stop(t + dur + 0.1);
+        }
+
+        function playPipa(t, freq, vol) {
+            if (!bgmGain) return;
+            let o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.connect(g); g.connect(bgmGain);
+            o.type = 'sawtooth'; o.frequency.value = freq;
+            g.gain.setValueAtTime(vol * 0.15, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+            o.start(t); o.stop(t + 0.25);
+        }
+
+        // ==== ANIMATIONS ====
+        function animFlip(r, c, cb) {
+            animating = true; let t0 = performance.now(), dur = 250;
+            (function f(ts) {
+                let p = (ts - t0) / dur; if (p >= 1) { animating = false; draw(); cb(); return; }
+                draw();
+                let sc = Math.abs(Math.cos(p * Math.PI));
+                cx.save(); cx.translate(c * CS + CS / 2, r * CS + CS / 2); cx.scale(sc, 1);
+                cx.translate(-CS / 2, -CS / 2);
+                if (p < 0.5) drawPiece({ hidden: true }, 0, 0, CS);
+                else drawPiece(G.board[r][c], 0, 0, CS);
+                cx.restore();
+                requestAnimationFrame(f);
+            })(t0);
+        }
+
+        function animMove(fr, fc, tr, tc, captured, cb) {
+            animating = true; let t0 = performance.now(), dur = 200, p0 = G.board[tr][tc];
+            (function f(ts) {
+                let t = (ts - t0) / dur; if (t >= 1) { animating = false; draw(); cb(); return; }
+                draw();
+                let x = fc * CS + (tc - fc) * CS * t, y = fr * CS + (tr - fr) * CS * t;
+                // Slight arc
+                let arc = -Math.sin(t * Math.PI) * CS * 0.3;
+                drawPiece(p0, x, y + arc, CS);
+                if (captured && t > 0.5) {
+                    let fade = 1 - (t - 0.5) * 2;
+                    cx.save(); cx.globalAlpha = fade;
+                    let s = CS * (1 + (t - 0.5));
+                    drawPiece(captured, tc * CS - (s - CS) / 2, tr * CS - (s - CS) / 2, s);
+                    cx.restore();
+                }
+                requestAnimationFrame(f);
+            })(t0);
+        }
+
+        // ==== SOUND ====
+        let audioCtx;
+        function playSound(freq, dur) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                let o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.connect(g); g.connect(audioCtx.destination);
+                o.frequency.value = freq; o.type = 'triangle';
+                g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                o.start(); o.stop(audioCtx.currentTime + dur);
+            } catch (e) { }
+        }
+
+        // ==== AI ====
+        function aiMove() {
+            if (G.gameOver || animating) return;
+            let diff = +document.getElementById('diff').value;
+            let moves = getAllMoves(G.aiColor, G.board);
+            if (moves.length === 0) { endGame(G.playerColor); return; }
+            let best = null;
+            if (diff === 1) {
+                // Easy: random
+                best = moves[Math.random() * moves.length | 0];
+            } else {
+                // Medium/Hard: minimax
+                let depth = diff === 2 ? 3 : 5;
+                let bestScore = -Infinity;
+                moves.forEach(m => {
+                    let bk = JSON.parse(JSON.stringify(G.board));
+                    applyMove(G.board, m);
+                    let sc = -minimax(G.board, depth - 1, -Infinity, Infinity, G.playerColor, G.aiColor);
+                    G.board = JSON.parse(JSON.stringify(bk));
+                    // Prefer captures over flips
+                    if (m.type === 'eat') sc += 5;
+                    if (sc > bestScore || (sc === bestScore && Math.random() > 0.5)) { bestScore = sc; best = m; }
+                });
+                G.board = JSON.parse(JSON.stringify(G.board));// safety restore
+            }
+            if (!best) return;
+            if (best.type === 'flip') { flipPiece(best.r, best.c); }
+            else { movePiece(best.fr, best.fc, best.tr, best.tc); }
+        }
+
+        function applyMove(board, m) {
+            if (m.type === 'flip') { board[m.r][m.c].hidden = false; }
+            else { board[m.tr][m.tc] = board[m.fr][m.fc]; board[m.fr][m.fc] = null; }
+        }
+
+        function evalBoard(board, myColor, oppColor) {
+            let sc = 0;
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) {
+                let p = board[r][c]; if (!p || p.hidden) continue;
+                let v = VAL[p.rank];
+                // Positional bonus: center is better
+                v += Math.min(r, ROWS - 1 - r) + Math.min(c, COLS - 1 - c);
+                if (p.color === myColor) sc += v; else sc -= v;
+            }
+            return sc;
+        }
+
+        function minimax(board, depth, alpha, beta, curColor, aiColor) {
+            if (depth === 0) return evalBoard(board, aiColor, aiColor === 'r' ? 'b' : 'r');
+            let moves = getAllMoves(curColor, board).filter(m => m.type !== 'flip');
+            // Add flips
+            for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++) {
+                if (board[r][c] && board[r][c].hidden) moves.push({ type: 'flip', r, c });
+            }
+            if (moves.length === 0) return evalBoard(board, aiColor, aiColor === 'r' ? 'b' : 'r');
+            let best = -Infinity;
+            let nextColor = curColor === 'r' ? 'b' : 'r';
+            for (let m of moves) {
+                let bk = JSON.parse(JSON.stringify(board));
+                applyMove(board, m);
+                let sc = -minimax(board, depth - 1, -beta, -alpha, nextColor, aiColor);
+                for (let r = 0; r < ROWS; r++)for (let c = 0; c < COLS; c++)board[r][c] = bk[r][c];
+                if (sc > best) best = sc;
+                if (sc > alpha) alpha = sc;
+                if (alpha >= beta) break;
+            }
+            return best;
+        }
+
+        // ==== INPUT ====
+        function getCell(e) {
+            let rect = cv.getBoundingClientRect();
+            let ex = e.touches ? e.touches[0].clientX : e.clientX;
+            let ey = e.touches ? e.touches[0].clientY : e.clientY;
+            let c = (ex - rect.left) / CS | 0, r = (ey - rect.top) / CS | 0;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+            return [r, c];
+        }
+
+        cv.addEventListener('click', function (e) {
+            if (animating || G.gameOver) return;
+            let cell = getCell(e); if (!cell) return;
+            let [r, c] = cell, p = G.board[r][c];
+            // AI mode: block player from moving on AI turn
+            if (document.getElementById('mode').value === 'ai' && G.turn === G.aiColor && G.turn) return;
+            // Flip
+            if (p && p.hidden) { flipPiece(r, c); return; }
+            // Select own piece
+            if (p && !p.hidden && p.color === G.turn) {
+                if (G.selected && G.selected[0] === r && G.selected[1] === c) { G.selected = null; draw(); return; }
+                G.selected = [r, c]; draw(); return;
+            }
+            // Move/capture
+            if (G.selected) {
+                let [sr, sc] = G.selected;
+                if (movePiece(sr, sc, r, c)) { G.selected = null; return; }
+            }
+        });
+
+        // Prevent context menu on long press
+        cv.addEventListener('contextmenu', e => e.preventDefault());
+
+        // ==== PWA ====
+        function genIcon() {
+            let c = document.createElement('canvas'); c.width = c.height = 192; let x = c.getContext('2d');
+            x.fillStyle = '#1a252f'; x.fillRect(0, 0, 192, 192);
+            x.fillStyle = '#c8a46c'; x.fillRect(20, 20, 152, 152);
+            x.fillStyle = '#cc0000'; x.font = 'bold 60px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+            x.fillText('暗', 72, 80);
+            x.fillStyle = '#1a1a4a'; x.fillText('棋', 120, 120);
+            return c.toDataURL('image/png');
+        }
+
+        (function setupPWA() {
+            let iconUrl = genIcon();
+            // Manifest
+            let m = {
+                name: '台灣暗棋 - Dark Chess TW', short_name: '台灣暗棋', start_url: './',
+                display: 'standalone', background_color: '#1a252f', theme_color: '#1a252f',
+                icons: [{ src: iconUrl, sizes: '192x192', type: 'image/png' }, { src: iconUrl, sizes: '512x512', type: 'image/png' }]
+            };
+            let mb = new Blob([JSON.stringify(m)], { type: 'application/json' });
+            let ml = document.createElement('link'); ml.rel = 'manifest'; ml.href = URL.createObjectURL(mb);
+            document.head.appendChild(ml);
+            // Apple touch icon
+            let al = document.createElement('link'); al.rel = 'apple-touch-icon'; al.href = iconUrl;
+            document.head.appendChild(al);
+            // Service Worker
+            let swCode = `
+    const CACHE='darkchess-v1';
+    self.addEventListener('install',e=>{self.skipWaiting();});
+    self.addEventListener('activate',e=>{e.waitUntil(clients.claim());});
+    self.addEventListener('fetch',e=>{
+      e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{
+        let rc=res.clone();caches.open(CACHE).then(c=>c.put(e.request,rc));return res;
+      }).catch(()=>new Response('離線模式',{headers:{'Content-Type':'text/html'}})))
+      );
+    });`;
+            let swBlob = new Blob([swCode], { type: 'application/javascript' });
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register(URL.createObjectURL(swBlob)).then(() => console.log('SW registered')).catch(e => console.log('SW err', e));
+            }
+            // Install prompt
+            window.addEventListener('beforeinstallprompt', e => {
+                e.preventDefault(); deferredPrompt = e;
+                document.getElementById('installBtn').style.display = '';
+            });
+        })();
+
+        function installPWA() {
+            if (deferredPrompt) {
+                deferredPrompt.prompt(); deferredPrompt.userChoice.then(() => {
+                    deferredPrompt = null;
+                    document.getElementById('installBtn').style.display = 'none';
+                });
+            }
+        }
+
+        // ==== INIT ====
+        window.addEventListener('resize', resize);
+        initGame(); updatePlayerPanels(); resize();
+        console.log('台灣暗棋 PWA loaded');
+    </script>
+</body>
+
+</html>
